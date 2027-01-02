@@ -1,0 +1,12 @@
+{
+  "package": "magpie-plugin-accio",
+  "name": "Accio (阿里)",
+  "providers": [
+    "accio",
+    "accio-global"
+  ],
+  "summary": {
+    "en": "Accio global & CN provider for Magpie with proper error status mapping and safe multi-slot token rotation.",
+    "zh": "Accio 阿里国际版/国内版供应商：修复上游流内额度/认证/限流错误全被误报为 502 的问题（正确映射 402/401/429 触发宿主切换），完善多子槽 token 同步与防串号、超时与额度自动续期。"
+  }
+}
