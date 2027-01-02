@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http2 from 'node:http2'
 import { test } from 'node:test'
 
-import { gatewayFetch, http2Fetch } from '../src/transport.mjs'
+import { fetchWithRetry, gatewayFetch, http2Fetch } from '../src/transport.mjs'
 
 test('http2Fetch 以 HTTP/2 发送请求并流式读取响应', async () => {
   let releaseSecondChunk
@@ -112,4 +112,24 @@ test('http2Fetch：消费方取消读取后上游结束，不会因重复关闭�
     server.closeAllConnections?.()
     await new Promise((resolve) => server.close(resolve))
   }
+})
+
+test('fetchWithRetry：预取消 signal 不发起调用', async () => {
+  const ac = new AbortController()
+  ac.abort()
+  let calls = 0
+  await assert.rejects(fetchWithRetry(async () => { calls += 1; }, ac.signal, 2), (e) => e?.name === 'AbortError')
+  assert.equal(calls, 0)
+})
+
+test('fetchWithRetry：退避期取消立即结束，不再重试', async () => {
+  const ac = new AbortController()
+  let calls = 0
+  const p = fetchWithRetry(async () => {
+    calls += 1
+    throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+  }, ac.signal, 3)
+  setTimeout(() => ac.abort(new DOMException('Aborted', 'AbortError')), 20)
+  await assert.rejects(p, (e) => e?.name === 'AbortError')
+  assert.equal(calls, 1)
 })

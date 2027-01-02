@@ -32,6 +32,20 @@ export function debugLog(line) {
 
 const sleep = (ms) => (ms <= 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)))
 
+const sleepWithSignal = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) { reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')); return }
+  if (ms <= 0) { resolve(); return }
+  const timer = setTimeout(() => {
+    signal?.removeEventListener?.('abort', onAbort)
+    resolve()
+  }, ms)
+  const onAbort = () => {
+    clearTimeout(timer)
+    reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+  }
+  signal?.addEventListener?.('abort', onAbort, { once: true })
+})
+
 /**
  * 这个错误是不是**传输层**的（值得重发）。
  *
@@ -65,14 +79,17 @@ export function isTransportError(error) {
 export async function fetchWithRetry(fetchOnce, signal, retries = 2) {
   let lastError
   for (let attempt = 0; attempt <= retries; attempt += 1) {
+    if (signal?.aborted) throw (signal.reason ?? new DOMException('Aborted', 'AbortError'))
     try {
       return await fetchOnce()
     } catch (error) {
       lastError = error
-      if (signal?.aborted === true) throw error
+      if (signal?.aborted) throw (signal.reason ?? error)
       if (!isTransportError(error)) throw error
       if (attempt === retries) break
-      await sleep(400 * 2 ** attempt)
+      const baseMs = 400 * 2 ** attempt
+      const jitteredMs = Math.round(baseMs * (0.8 + Math.random() * 0.4))
+      await sleepWithSignal(jitteredMs, signal)
     }
   }
   throw lastError
